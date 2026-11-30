@@ -155,11 +155,11 @@ logging.getLogger('checkout').setLevel(logging.INFO)
 Checkout SDK uses `requests` library to perform http operations, and you can provide your own custom http client implementing `HttpClientBuilderInterface`
 
 ```python
-import requests
 from requests import Session
 
 import checkout_sdk
 from checkout_sdk.checkout_sdk import CheckoutSdk
+from checkout_sdk.default_http_client import DefaultTimeoutSession
 from checkout_sdk.environment import Environment
 from checkout_sdk.oauth_scopes import OAuthScopes
 from checkout_sdk.http_client_interface import HttpClientBuilderInterface
@@ -168,7 +168,7 @@ from checkout_sdk.http_client_interface import HttpClientBuilderInterface
 class CustomHttpClientBuilder(HttpClientBuilderInterface):
 
     def get_client(self) -> Session:
-        session = requests.Session()
+        session = DefaultTimeoutSession()  # keeps the SDK default timeouts, see Timeouts below
         session.max_redirects = 5
         return session
 
@@ -187,6 +187,44 @@ def oauth():
     payments_client = checkout_api.payments
     payments_client.refund_payment('payment_id')
 ```
+
+### Timeouts
+
+The session the SDK creates by default gives every request a timeout of 10 seconds to connect and send the request
+(each wait on the socket, so a large upload is not limited as a whole) and 60 seconds between bytes of the response,
+not a limit on the whole request (`DEFAULT_CONNECT_TIMEOUT` and `DEFAULT_READ_TIMEOUT` in
+`checkout_sdk.default_http_client`). The 10 seconds start once the host name is resolved: the DNS lookup is not
+included and keeps the limits of the system resolver.
+
+A session returned by your own `HttpClientBuilderInterface` is used as is, so the SDK adds no timeout to it. `requests`
+waits forever unless a timeout is given, so set your own bounds on the session you provide. To keep the defaults above,
+return a `DefaultTimeoutSession`, as in the example above. To use other bounds, mount an adapter that sets them on every
+request that passes no timeout of its own:
+
+```python
+from requests import Session
+from requests.adapters import HTTPAdapter
+
+from checkout_sdk.http_client_interface import HttpClientBuilderInterface
+
+
+class TimeoutAdapter(HTTPAdapter):
+
+    def send(self, request, **kwargs):
+        if kwargs.get('timeout') is None:
+            kwargs['timeout'] = (5, 30)  # (connect, read) in seconds
+        return super().send(request, **kwargs)
+
+
+class TimeoutHttpClientBuilder(HttpClientBuilderInterface):
+
+    def get_client(self) -> Session:
+        session = Session()
+        session.mount('https://', TimeoutAdapter())
+        return session
+```
+
+Pass it to the builder with `.http_client_builder(TimeoutHttpClientBuilder())`, as in the example above.
 
 ## Exception handling
 
