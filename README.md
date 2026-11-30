@@ -194,7 +194,8 @@ The session the SDK creates by default gives every request a timeout of 10 secon
 (each wait on the socket, so a large upload is not limited as a whole) and 60 seconds between bytes of the response,
 not a limit on the whole request (`DEFAULT_CONNECT_TIMEOUT` and `DEFAULT_READ_TIMEOUT` in
 `checkout_sdk.default_http_client`). The 10 seconds start once the host name is resolved: the DNS lookup is not
-included and keeps the limits of the system resolver.
+included and keeps the limits of the system resolver. A request that times out raises a `CheckoutException`, or a
+`CheckoutAuthorizationException` for the OAuth token request.
 
 A session returned by your own `HttpClientBuilderInterface` is used as is, so the SDK adds no timeout to it. `requests`
 waits forever unless a timeout is given, so set your own bounds on the session you provide. To keep the defaults above,

@@ -1,11 +1,17 @@
 import json
+import time
 
 import pytest
 from requests import Response, Session
 from requests.adapters import HTTPAdapter
+from requests.exceptions import ConnectTimeout, Timeout
 
+from checkout_sdk import default_http_client
+from checkout_sdk.default_http_client import DefaultHttpClientBuilder
 from checkout_sdk.environment import Environment
+from checkout_sdk.exception import CheckoutAuthorizationException
 from checkout_sdk.oauth_credentials import OAuthSdkCredentials
+from tests.checkout_test_utils import unresponsive_server
 
 
 def token_response(request):
@@ -56,3 +62,35 @@ class TestOAuthSdkCredentials:
         send = self.request_token(mocker, http_client)
 
         assert send.call_args.kwargs['verify'] == '/path/to/ca-bundle.pem'
+
+    def test_should_raise_a_checkout_authorization_exception_when_the_token_request_times_out(self, monkeypatch):
+        # The real default session against a server that never answers, with a short read bound.
+        monkeypatch.setattr(default_http_client, 'DEFAULT_READ_TIMEOUT', 0.5)
+
+        with unresponsive_server() as base_uri:
+            authorization_uri = base_uri + '/connect/token'
+            credentials = OAuthSdkCredentials(DefaultHttpClientBuilder().get_client(), Environment.sandbox(),
+                                              'client_id', 'client_secret', authorization_uri, ['vault'])
+            started = time.monotonic()
+            with pytest.raises(CheckoutAuthorizationException) as excinfo:
+                credentials.get_access_token()
+            elapsed = time.monotonic() - started
+
+        assert str(excinfo.value) == 'OAuth token request timed out'
+        assert 'client_secret' not in str(excinfo.value)
+        assert 'Y2xpZW50X2lkOmNsaWVudF9zZWNyZXQ=' not in str(excinfo.value)  # base64 of the basic auth value
+        assert isinstance(excinfo.value.__cause__, Timeout)
+        assert elapsed < 5
+
+    def test_should_keep_the_connection_message_when_the_token_request_cannot_connect_in_time(self, mocker):
+        http_client = Session()
+        mocker.patch.object(http_client, 'request', side_effect=ConnectTimeout('connect timed out'))
+        credentials = OAuthSdkCredentials(http_client, Environment.sandbox(), 'client_id', 'client_secret',
+                                          'https://access.sandbox.checkout.com/connect/token', ['vault'])
+
+        with pytest.raises(CheckoutAuthorizationException) as excinfo:
+            credentials.get_access_token()
+
+        assert str(excinfo.value) == \
+            'Unable to establish connection to host: (https://access.sandbox.checkout.com/connect/token)'
+        assert isinstance(excinfo.value.__cause__, ConnectTimeout)
