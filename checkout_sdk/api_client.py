@@ -121,7 +121,7 @@ class ApiClient:
             self._logger.error(err)
             raise CheckoutApiException(err.response) from err
         except OSError as err:
-            error = err.strerror
+            error = err.strerror or str(err)
             raise CheckoutException(error) from err
         finally:
             # get_file_request opens the upload; requests reads it but never closes it.
