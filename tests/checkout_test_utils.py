@@ -1,8 +1,11 @@
 from __future__ import absolute_import
 
 import logging
+import socket
+import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from checkout_sdk.common.common import Address, Phone, CustomerRequest, AccountHolder
@@ -142,3 +145,41 @@ def get_payment_recipient():
     recipient.zip = '12345'
     recipient.country = Country.ES
     return recipient
+
+
+@contextmanager
+def unresponsive_server(close_after=5):
+    """
+    Local server that accepts connections and never answers. Yields its base URL. Each connection is closed
+    close_after seconds after it is accepted, so a client with no timeout fails instead of hanging the test.
+    """
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(('127.0.0.1', 0))
+    server.listen(5)
+    server.settimeout(0.1)
+    connections = []
+    stopped = threading.Event()
+
+    def accept():
+        while not stopped.is_set():
+            try:
+                connection = server.accept()[0]
+                connections.append(connection)
+                closer = threading.Timer(close_after, connection.close)
+                closer.daemon = True
+                closer.start()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+
+    acceptor = threading.Thread(target=accept, daemon=True)
+    acceptor.start()
+    try:
+        yield 'http://127.0.0.1:{}'.format(server.getsockname()[1])
+    finally:
+        stopped.set()
+        acceptor.join()  # no accept can happen after this, so the loop below closes every connection
+        server.close()
+        for connection in connections:
+            connection.close()

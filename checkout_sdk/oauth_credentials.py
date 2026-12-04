@@ -4,7 +4,7 @@ import json
 from abc import ABCMeta
 from datetime import datetime, timedelta
 
-from requests import HTTPError, Session, ConnectionError
+from requests import HTTPError, Session, ConnectionError, Timeout
 
 from checkout_sdk.authorization_type import AuthorizationType
 from checkout_sdk.environment import Environment
@@ -58,6 +58,18 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
         raise CheckoutAuthorizationException.invalid_authorization(authorization_type=authorization_type)
 
     def get_access_token(self):
+        """
+        Returns the cached access token while it is valid, otherwise requests a new one.
+
+        Returns:
+            OAuthAccessToken: the access token.
+
+        Raises:
+            CheckoutAuthorizationException: if the token endpoint answers with an error status, the connection
+                cannot be established, or the request times out while waiting for the response. A response body
+                that stops arriving is reported by requests as a connection error, so it raises the "Unable to
+                establish connection" message even though the connection was made.
+        """
         if self.__access_token is not None and self.__access_token.is_valid():
             return self.__access_token
 
@@ -82,8 +94,13 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
                     err.response.status_code)
             raise CheckoutAuthorizationException(message) from err
         except ConnectionError as err:
+            # A connect timeout is a ConnectionError too and keeps this message, and so is a read timeout while
+            # requests reads the response body (it raises ConnectionError there), even though the connection was made.
             raise CheckoutAuthorizationException(
                 'Unable to establish connection to host: ({})'.format(self.__authorization_uri)) from err
+        except Timeout as err:
+            # A read timeout: a fixed message, like the other token errors.
+            raise CheckoutAuthorizationException('OAuth token request timed out') from err
 
         response_json = response.json()
         self.__access_token = OAuthAccessToken(token=response_json['access_token'],
