@@ -25,7 +25,8 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.read-version.outputs.version }}
-      wheel-sha256: ${{ steps.hash-wheel.outputs.wheel-sha256 }}
+      wheel-sha256: ${{ steps.hash-dist.outputs.wheel-sha256 }}
+      sdist-sha256: ${{ steps.hash-dist.outputs.sdist-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,10 +61,18 @@ jobs:
         env:
           VERSION: ${{ steps.read-version.outputs.version }}
         run: python -I .github/scripts/verify_dist.py "$VERSION"
-      - id: hash-wheel
+      # The publish jobs check the files they upload against these digests. Job outputs are
+      # a channel the test job cannot write, unlike the dist artifact.
+      - id: hash-dist
+        env:
+          VERSION: ${{ steps.read-version.outputs.version }}
         run: |
-          wheels=(dist/*.whl)
-          echo "wheel-sha256=$(sha256sum "${wheels[0]}" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          wheel_sha256=$(sha256sum "dist/checkout_sdk-${VERSION}-py3-none-any.whl" | cut -d ' ' -f 1)
+          sdist_sha256=$(sha256sum "dist/checkout_sdk-${VERSION}.tar.gz" | cut -d ' ' -f 1)
+          [[ "$wheel_sha256" =~ ^[0-9a-f]{64}$ && "$sdist_sha256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Could not hash dist/"; exit 1; }
+          echo "wheel-sha256=$wheel_sha256" >> "$GITHUB_OUTPUT"
+          echo "sdist-sha256=$sdist_sha256" >> "$GITHUB_OUTPUT"
       - id: upload-dist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -136,6 +145,29 @@ jobs:
         with:
           name: dist
           path: dist/
+      # Fails unless dist/ holds exactly the wheel and the sdist that build produced and
+      # verified, byte for byte, so nothing the test job runs can change what is published.
+      - id: check-dist
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          WHEEL_SHA256: ${{ needs.build.outputs.wheel-sha256 }}
+          SDIST_SHA256: ${{ needs.build.outputs.sdist-sha256 }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?(\.dev[0-9]+)?$ ]] || fail "Unexpected version '$VERSION'"
+          [[ "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "Missing or malformed wheel digest from build"
+          [[ "$SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "Missing or malformed sdist digest from build"
+          wheel="checkout_sdk-${VERSION}-py3-none-any.whl"
+          sdist="checkout_sdk-${VERSION}.tar.gz"
+          expected=$(printf '%s\n' "$wheel" "$sdist" | LC_ALL=C sort)
+          actual=$(find dist -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          [ "$actual" = "$expected" ] || fail "dist/ holds [$(tr '\n' ' ' <<< "$actual")], expected exactly [$(tr '\n' ' ' <<< "$expected")]"
+          for file in "$wheel" "$sdist"; do
+            [ -f "dist/$file" ] && [ ! -L "dist/$file" ] || fail "dist/$file is not a regular file"
+          done
+          printf '%s  %s\n' "$WHEEL_SHA256" "$wheel" "$SDIST_SHA256" "$sdist" > "$RUNNER_TEMP/dist.sha256"
+          (cd dist && sha256sum --check --strict "$RUNNER_TEMP/dist.sha256") || fail "dist/ does not match the files build produced"
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
@@ -155,6 +187,29 @@ jobs:
         with:
           name: dist
           path: dist/
+      # Fails unless dist/ holds exactly the wheel and the sdist that build produced and
+      # verified, byte for byte, so nothing the test job runs can change what is published.
+      - id: check-dist
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          WHEEL_SHA256: ${{ needs.build.outputs.wheel-sha256 }}
+          SDIST_SHA256: ${{ needs.build.outputs.sdist-sha256 }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?(\.dev[0-9]+)?$ ]] || fail "Unexpected version '$VERSION'"
+          [[ "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "Missing or malformed wheel digest from build"
+          [[ "$SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "Missing or malformed sdist digest from build"
+          wheel="checkout_sdk-${VERSION}-py3-none-any.whl"
+          sdist="checkout_sdk-${VERSION}.tar.gz"
+          expected=$(printf '%s\n' "$wheel" "$sdist" | LC_ALL=C sort)
+          actual=$(find dist -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          [ "$actual" = "$expected" ] || fail "dist/ holds [$(tr '\n' ' ' <<< "$actual")], expected exactly [$(tr '\n' ' ' <<< "$expected")]"
+          for file in "$wheel" "$sdist"; do
+            [ -f "dist/$file" ] && [ ! -L "dist/$file" ] || fail "dist/$file is not a regular file"
+          done
+          printf '%s  %s\n' "$WHEEL_SHA256" "$wheel" "$SDIST_SHA256" "$sdist" > "$RUNNER_TEMP/dist.sha256"
+          (cd dist && sha256sum --check --strict "$RUNNER_TEMP/dist.sha256") || fail "dist/ does not match the files build produced"
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           print-hash: true
