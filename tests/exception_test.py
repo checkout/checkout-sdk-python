@@ -1,5 +1,7 @@
 import pytest
-from unittest.mock import Mock
+import requests
+from unittest.mock import MagicMock, Mock
+from checkout_sdk.api_client import ApiClient
 from checkout_sdk.exception import (
     CheckoutException,
     CheckoutArgumentException,
@@ -235,3 +237,99 @@ def test_checkout_api_exception_logs_on_json_parse_error(caplog):
             raise CheckoutApiException(response)
 
     assert any("Failed to parse response JSON payload" in m for m in caplog.messages)
+
+
+def _api_client_failing_with(error):
+    configuration = MagicMock()
+    configuration.http_client.request.side_effect = error
+    api_client = ApiClient(configuration=configuration, base_uri='https://api.sandbox.checkout.com/')
+    authorization = MagicMock()
+    authorization.get_authorization_header.return_value = 'Bearer test'
+    return api_client, authorization
+
+
+@pytest.mark.parametrize('error, expected', [
+    (requests.exceptions.ConnectTimeout('Connection to api.checkout.com timed out'),
+     'Request timed out'),
+    (requests.exceptions.ConnectionError(
+        'Max retries exceeded with url: /payments?token=secret-marker-query'),
+     'Connection failed'),
+    (requests.exceptions.ReadTimeout('Read timed out. (read timeout=30)'),
+     'Request timed out'),
+])
+def test_checkout_exception_uses_a_fixed_message_for_a_transport_error(error, expected):
+    # The transport error's own text can include the host or the request URL.
+    api_client, authorization = _api_client_failing_with(error)
+
+    with pytest.raises(CheckoutException) as exc_info:
+        api_client.get('/payments/pay_123', authorization)
+
+    assert str(exc_info.value) == expected
+    assert 'api.checkout.com' not in str(exc_info.value)
+    assert 'secret-marker-query' not in str(exc_info.value)
+    assert exc_info.value.__cause__ is error
+
+
+def test_checkout_exception_keeps_strerror_of_an_os_error():
+    error = FileNotFoundError(2, 'No such file or directory')
+    api_client, authorization = _api_client_failing_with(error)
+
+    with pytest.raises(CheckoutException) as exc_info:
+        api_client.get('/payments/pay_123', authorization)
+
+    assert str(exc_info.value) == 'No such file or directory'
+
+
+def test_checkout_exception_omits_authorization_and_query_markers():
+    header_marker = 'secret-marker-auth'
+    query_marker = 'secret-marker-query'
+    invalid_header = _invalid_authorization_header(header_marker)
+    assert header_marker in str(invalid_header)
+
+    api_client, authorization = _api_client_failing_with(invalid_header)
+    with pytest.raises(CheckoutException) as exc_info:
+        api_client.get('/payments', authorization)
+
+    assert header_marker not in str(exc_info.value)
+    assert str(exc_info.value) == 'Request failed (InvalidHeader)'
+    assert exc_info.value.__cause__ is invalid_header
+
+    def request(url, params=None, **_kwargs):
+        raise requests.exceptions.ConnectionError(
+            'Max retries exceeded with url: ' + url + '?token=' + params['token'])
+
+    configuration = MagicMock()
+    configuration.http_client.request.side_effect = request
+    api_client = ApiClient(configuration=configuration, base_uri='https://api.sandbox.checkout.com/')
+    authorization = MagicMock()
+    authorization.get_authorization_header.return_value = 'Bearer test'
+
+    with pytest.raises(CheckoutException) as exc_info:
+        api_client.get('/payments', authorization, params={'token': query_marker})
+
+    assert query_marker not in str(exc_info.value)
+    assert str(exc_info.value) == 'Connection failed'
+
+
+def test_checkout_exception_does_not_copy_a_bare_oserror_message():
+    error = OSError('secret-marker-os')
+    api_client, authorization = _api_client_failing_with(error)
+
+    with pytest.raises(CheckoutException) as exc_info:
+        api_client.get('/payments/pay_123', authorization)
+
+    assert 'secret-marker-os' not in str(exc_info.value)
+    assert str(exc_info.value) == 'Request failed (OSError)'
+    assert exc_info.value.__cause__ is error
+
+
+def _invalid_authorization_header(marker):
+    try:
+        requests.Request(
+            'GET',
+            'https://api.sandbox.checkout.com/payments',
+            headers={'Authorization': 'Bearer ' + marker + '\r\n'},
+        ).prepare()
+    except requests.exceptions.InvalidHeader as err:
+        return err
+    raise AssertionError('requests did not reject the Authorization value')

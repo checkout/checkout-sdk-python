@@ -5,7 +5,12 @@ import logging
 import mimetypes
 from pathlib import Path
 
-from requests.exceptions import HTTPError
+from requests.exceptions import (
+    ConnectionError as RequestsConnectionError,
+    HTTPError,
+    RequestException,
+    Timeout,
+)
 
 from checkout_sdk.checkout_configuration import CheckoutConfiguration
 from checkout_sdk.checkout_response import ResponseWrapper
@@ -15,6 +20,19 @@ from checkout_sdk.json_serializer import JsonSerializer
 from checkout_sdk.properties import VERSION
 from checkout_sdk.sdk_authorization import SdkAuthorization
 from checkout_sdk.utils import map_to_http_metadata
+
+
+def _transport_error_message(err):
+    # str(err) can quote an Authorization value (InvalidHeader) or the request
+    # URL (urllib3). ConnectTimeout is both a Timeout and a ConnectionError;
+    # the timeout text is the more specific of the two.
+    if isinstance(err, Timeout):
+        return 'Request timed out'
+    if isinstance(err, RequestsConnectionError):
+        return 'Connection failed'
+    if isinstance(err, RequestException) or not err.strerror:
+        return 'Request failed ({})'.format(type(err).__name__)
+    return err.strerror
 
 
 def get_file_request(file_request: FileRequest, multipart_file=None):
@@ -121,8 +139,7 @@ class ApiClient:
             self._logger.error(err)
             raise CheckoutApiException(err.response) from err
         except OSError as err:
-            error = err.strerror
-            raise CheckoutException(error) from err
+            raise CheckoutException(_transport_error_message(err)) from err
         finally:
             # get_file_request opens the upload; requests reads it but never closes it.
             if files is not None:
