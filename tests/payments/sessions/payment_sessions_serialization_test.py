@@ -4,11 +4,16 @@ from datetime import datetime, timezone
 from checkout_sdk.json_serializer import JsonSerializer
 from checkout_sdk.common.common import AmountAllocations, Commission, CustomerRetry, Phone
 from checkout_sdk.common.enums import Currency
-from checkout_sdk.payments.payments import AuthorizationType, BillingDescriptor, PaymentIndividualSender, \
-    PaymentPlan, PaymentRecipient, PaymentType, ProcessingSettings, RiskRequest, ShippingDetails, ThreeDsRequest
-from checkout_sdk.payments.sessions.sessions import BillingAddress, Instruction, InstructionPurpose, Item, Locale, \
-    PaymentMethodsType, PaymentSessionsRequest, SessionBilling, SessionPaymentCustomerRequest, \
-    SessionPaymentMethodConfiguration, StoredCardConfiguration, SubmitPaymentSessionRequest
+from checkout_sdk.payments.payments import AuthorizationType, BillingDescriptor, PanPreference, \
+    PaymentIndividualSender, PaymentPlan, PaymentRecipient, PaymentType, ProcessingSettings, RiskRequest, \
+    ShippingDetails, ThreeDsRequest
+from checkout_sdk.payments.sessions.sessions import ApplePayConfiguration, ApplePayConfigurationBase, \
+    ApplePayTotalType, BillingAddress, CardConfiguration, CardConfigurationBase, CorporateAccountHolder, \
+    GooglePayConfiguration, GooglePayConfigurationBase, GooglePayTotalPriceStatus, GovernmentAccountHolder, \
+    IndividualAccountHolder, Instruction, InstructionPurpose, Item, Locale, PaymentInterfacesProcessingBase, \
+    PaymentMethodsType, PaymentSessionsRequest, PaymentSessionWithPaymentRequest, SessionBilling, \
+    SessionPaymentCustomerRequest, SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase, \
+    StorePaymentDetails, StoredCardConfiguration, SubmitPaymentSessionRequest
 
 
 def _serialize(obj):
@@ -23,7 +28,7 @@ class TestSubmitPaymentSessionRequestSerialization:
     so a declared-but-unset attribute can leak as null depending on the serializer's null
     handling; the API rejects an explicit null on this field.
 
-    Values are the field-level examples from shared/swagger-latest.json.
+    Values are the field-level examples from the API specification.
     """
 
     def test_should_serialize_amount_allocations_with_all_item_fields(self):
@@ -94,7 +99,7 @@ SPEC_PAYMENT_METHODS = [
     'stored_card', 'swish', 'tabby', 'tamara', 'tng', 'truemoney', 'twint', 'vipps', 'wechatpay',
 ]
 
-# Supported by the API and kept on purpose, although the public specification does not list it.
+# Supported by the API and kept on purpose.
 SDK_ONLY_PAYMENT_METHODS = ['remember_me']
 
 
@@ -303,3 +308,308 @@ class TestPaymentSessionsRequestSerialization:
         request.ip_address = '90.197.169.245'
 
         assert _serialize(request) == {'ip_address': '90.197.169.245'}
+
+
+def _item():
+    item = Item()
+    item.name = 'Gold Necklace'
+    item.quantity = 1
+    item.unit_price = 1000
+    return item
+
+
+def _allocation():
+    allocation = AmountAllocations()
+    allocation.id = 'ent_w4jelhppmfiufdnatam37wrfc4'
+    allocation.amount = 1000
+    return allocation
+
+
+def _billing():
+    address = BillingAddress()
+    address.country = 'GB'
+    billing = SessionBilling()
+    billing.address = address
+    return billing
+
+
+def _billing_descriptor():
+    billing_descriptor = BillingDescriptor()
+    billing_descriptor.name = 'SUPERHEROES.COM'
+    billing_descriptor.city = 'GOTHAM'
+    return billing_descriptor
+
+
+class TestSessionPaymentMethodConfigurationSerialization:
+
+    def test_should_serialize_every_create_configuration_property(self):
+        individual = IndividualAccountHolder()
+        individual.first_name = 'Jia'
+        individual.last_name = 'Tsang'
+        individual.middle_name = 'Mei'
+        individual.account_name_inquiry = True
+
+        corporate = CorporateAccountHolder()
+        corporate.company_name = 'Superheroes Ltd'
+        corporate.account_name_inquiry = False
+
+        government = GovernmentAccountHolder()
+        government.company_name = 'Gotham City Council'
+        government.account_name_inquiry = True
+
+        applepay = ApplePayConfiguration()
+        applepay.store_payment_details = StorePaymentDetails.ENABLED
+        applepay.account_holder = individual
+        applepay.total_type = ApplePayTotalType.PENDING
+
+        card = CardConfiguration()
+        card.store_payment_details = StorePaymentDetails.COLLECT_CONSENT
+        card.account_holder = corporate
+
+        googlepay = GooglePayConfiguration()
+        googlepay.store_payment_details = StorePaymentDetails.DISABLED
+        googlepay.account_holder = government
+        googlepay.total_price_status = GooglePayTotalPriceStatus.ESTIMATED
+
+        configuration = SessionPaymentMethodConfiguration()
+        configuration.applepay = applepay
+        configuration.card = card
+        configuration.googlepay = googlepay
+
+        assert _serialize(configuration) == {
+            'applepay': {
+                'store_payment_details': 'enabled',
+                'account_holder': {'type': 'individual', 'first_name': 'Jia', 'last_name': 'Tsang',
+                                   'middle_name': 'Mei', 'account_name_inquiry': True},
+                'total_type': 'pending',
+            },
+            'card': {
+                'store_payment_details': 'collect_consent',
+                'account_holder': {'type': 'corporate', 'company_name': 'Superheroes Ltd',
+                                   'account_name_inquiry': False},
+            },
+            'googlepay': {
+                'store_payment_details': 'disabled',
+                'account_holder': {'type': 'government', 'company_name': 'Gotham City Council',
+                                   'account_name_inquiry': True},
+                'total_price_status': 'estimated',
+            },
+        }
+
+    def test_should_keep_the_create_configuration_a_submit_configuration(self):
+        # Existing callers pass the create configuration to submit; it stays accepted.
+        assert issubclass(SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase)
+        assert issubclass(ApplePayConfiguration, ApplePayConfigurationBase)
+        assert issubclass(CardConfiguration, CardConfigurationBase)
+        assert issubclass(GooglePayConfiguration, GooglePayConfigurationBase)
+
+
+class TestPaymentSessionWithPaymentRequestSerialization:
+
+    def test_should_serialize_all_properties(self):
+        customer = SessionPaymentCustomerRequest()
+        customer.email = 'jia.tsang@example.com'
+
+        shipping_phone = Phone()
+        shipping_phone.country_code = '+1'
+        shipping_phone.number = '415 555 2671'
+        shipping = ShippingDetails()
+        shipping.phone = shipping_phone
+
+        recipient = PaymentRecipient()
+        recipient.account_number = '5555554444'
+
+        processing = ProcessingSettings()
+        processing.aft = True
+
+        instruction = Instruction()
+        instruction.purpose = InstructionPurpose.DONATIONS
+
+        risk = RiskRequest()
+        risk.enabled = False
+
+        three_ds = ThreeDsRequest()
+        three_ds.enabled = True
+
+        sender = PaymentIndividualSender()
+        sender.first_name = 'Jia'
+
+        payment_plan = PaymentPlan()
+        payment_plan.days_between_payments = 28
+
+        request = PaymentSessionWithPaymentRequest()
+        request.session_data = 'session_data_token'
+        request.amount = 1000
+        request.currency = Currency.GBP
+        request.payment_type = PaymentType.REGULAR
+        request.authorization_type = AuthorizationType.ESTIMATED
+        request.billing = _billing()
+        request.billing_descriptor = _billing_descriptor()
+        request.reference = 'ORD-123A'
+        request.description = 'Payment for gold necklace'
+        request.customer = customer
+        request.shipping = shipping
+        request.recipient = recipient
+        request.processing = processing
+        request.instruction = instruction
+        request.processing_channel_id = 'pc_q4dbxom5jbgudnjzjpz7j2z6uq'
+        request.items = [_item()]
+        request.amount_allocations = [_allocation()]
+        request.risk = risk
+        request.display_name = 'Company Test'
+        request.success_url = 'https://example.com/payments/success'
+        request.failure_url = 'https://example.com/payments/failure'
+        request.metadata = {'coupon_code': 'NY2018'}
+        request.locale = Locale.EN_GB
+        request.three_ds = three_ds
+        request.sender = sender
+        request.capture = True
+        request.capture_on = datetime(2024, 1, 1, 9, 15, 30, tzinfo=timezone.utc)
+        request.payment_plan = payment_plan
+
+        assert _serialize(request) == {
+            'session_data': 'session_data_token',
+            'amount': 1000,
+            'currency': 'GBP',
+            'payment_type': 'Regular',
+            'authorization_type': 'Estimated',
+            'billing': {'address': {'country': 'GB'}},
+            'billing_descriptor': {'name': 'SUPERHEROES.COM', 'city': 'GOTHAM'},
+            'reference': 'ORD-123A',
+            'description': 'Payment for gold necklace',
+            'customer': {'email': 'jia.tsang@example.com'},
+            'shipping': {'phone': {'country_code': '+1', 'number': '415 555 2671'}},
+            'recipient': {'account_number': '5555554444'},
+            'processing': {'aft': True},
+            'instruction': {'purpose': 'donations'},
+            'processing_channel_id': 'pc_q4dbxom5jbgudnjzjpz7j2z6uq',
+            'items': [{'name': 'Gold Necklace', 'quantity': 1, 'unit_price': 1000}],
+            'amount_allocations': [{'id': 'ent_w4jelhppmfiufdnatam37wrfc4', 'amount': 1000}],
+            'risk': {'enabled': False},
+            'display_name': 'Company Test',
+            'success_url': 'https://example.com/payments/success',
+            'failure_url': 'https://example.com/payments/failure',
+            'metadata': {'coupon_code': 'NY2018'},
+            'locale': 'en-GB',
+            '3ds': {'enabled': True},
+            'sender': {'type': 'individual', 'first_name': 'Jia'},
+            'capture': True,
+            'capture_on': '2024-01-01T09:15:30+00:00',
+            'payment_plan': {'days_between_payments': 28},
+        }
+
+    def test_should_omit_unset_properties(self):
+        assert _serialize(PaymentSessionWithPaymentRequest()) == {}
+
+    def test_deprecated_payment_method_configuration_still_serializes(self):
+        # Not part of this request in the API; kept on the wire until the next major version.
+        stored_card = StoredCardConfiguration()
+        stored_card.customer_id = 'cus_y3oqhf46pyzuxjbcn2giaqnb44'
+        configuration = SessionPaymentMethodConfiguration()
+        configuration.stored_card = stored_card
+
+        request = PaymentSessionWithPaymentRequest()
+        request.session_data = 'session_data_token'
+        request.payment_method_configuration = configuration
+
+        assert _serialize(request) == {
+            'session_data': 'session_data_token',
+            'payment_method_configuration': {'stored_card': {'customer_id': 'cus_y3oqhf46pyzuxjbcn2giaqnb44'}},
+        }
+
+
+class TestSubmitPaymentSessionRequestAllProperties:
+
+    def test_should_serialize_all_properties(self):
+        applepay = ApplePayConfigurationBase()
+        applepay.store_payment_details = StorePaymentDetails.ENABLED
+        card = CardConfigurationBase()
+        card.store_payment_details = StorePaymentDetails.COLLECT_CONSENT
+        googlepay = GooglePayConfigurationBase()
+        googlepay.store_payment_details = StorePaymentDetails.DISABLED
+        configuration = SessionPaymentMethodConfigurationBase()
+        configuration.applepay = applepay
+        configuration.card = card
+        configuration.googlepay = googlepay
+
+        processing = PaymentInterfacesProcessingBase()
+        processing.pan_preference = PanPreference.DPAN
+        processing.provision_network_token = False
+
+        three_ds = ThreeDsRequest()
+        three_ds.enabled = True
+
+        customer = SessionPaymentCustomerRequest()
+        customer.email = 'jia.tsang@example.com'
+
+        instruction = Instruction()
+        instruction.purpose = InstructionPurpose.DONATIONS
+
+        recipient = PaymentRecipient()
+        recipient.account_number = '5555554444'
+
+        sender = PaymentIndividualSender()
+        sender.first_name = 'Jia'
+
+        shipping_phone = Phone()
+        shipping_phone.country_code = '+1'
+        shipping_phone.number = '415 555 2671'
+        shipping = ShippingDetails()
+        shipping.phone = shipping_phone
+
+        request = SubmitPaymentSessionRequest()
+        request.session_data = 'session_data_token'
+        request.amount = 0
+        request.currency = Currency.GBP
+        request.reference = 'ORD-123A'
+        request.items = [_item()]
+        request.amount_allocations = [_allocation()]
+        request.three_ds = three_ds
+        request.ip_address = '90.197.169.245'
+        request.payment_type = PaymentType.REGULAR
+        request.billing = _billing()
+        request.billing_descriptor = _billing_descriptor()
+        request.capture = False
+        request.capture_on = datetime(2024, 1, 1, 9, 15, 30, tzinfo=timezone.utc)
+        request.customer = customer
+        request.failure_url = 'https://example.com/payments/failure'
+        request.instruction = instruction
+        request.metadata = {'coupon_code': 'NY2018'}
+        request.payment_method_configuration = configuration
+        request.processing_channel_id = 'pc_q4dbxom5jbgudnjzjpz7j2z6uq'
+        request.recipient = recipient
+        request.sender = sender
+        request.shipping = shipping
+        request.success_url = 'https://example.com/payments/success'
+        request.processing = processing
+
+        assert _serialize(request) == {
+            'session_data': 'session_data_token',
+            'amount': 0,
+            'currency': 'GBP',
+            'reference': 'ORD-123A',
+            'items': [{'name': 'Gold Necklace', 'quantity': 1, 'unit_price': 1000}],
+            'amount_allocations': [{'id': 'ent_w4jelhppmfiufdnatam37wrfc4', 'amount': 1000}],
+            '3ds': {'enabled': True},
+            'ip_address': '90.197.169.245',
+            'payment_type': 'Regular',
+            'billing': {'address': {'country': 'GB'}},
+            'billing_descriptor': {'name': 'SUPERHEROES.COM', 'city': 'GOTHAM'},
+            'capture': False,
+            'capture_on': '2024-01-01T09:15:30+00:00',
+            'customer': {'email': 'jia.tsang@example.com'},
+            'failure_url': 'https://example.com/payments/failure',
+            'instruction': {'purpose': 'donations'},
+            'metadata': {'coupon_code': 'NY2018'},
+            'payment_method_configuration': {
+                'applepay': {'store_payment_details': 'enabled'},
+                'card': {'store_payment_details': 'collect_consent'},
+                'googlepay': {'store_payment_details': 'disabled'},
+            },
+            'processing_channel_id': 'pc_q4dbxom5jbgudnjzjpz7j2z6uq',
+            'recipient': {'account_number': '5555554444'},
+            'sender': {'type': 'individual', 'first_name': 'Jia'},
+            'shipping': {'phone': {'country_code': '+1', 'number': '415 555 2671'}},
+            'success_url': 'https://example.com/payments/success',
+            'processing': {'pan_preference': 'dpan', 'provision_network_token': False},
+        }
