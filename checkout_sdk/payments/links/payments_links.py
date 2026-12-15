@@ -5,7 +5,7 @@ from checkout_sdk.common.enums import Currency
 from checkout_sdk.payments.payments import BillingDescriptor, PaymentInstruction, PaymentType, ShippingDetails, \
     ThreeDsRequest, RiskRequest, PaymentRecipient, ProcessingSettings, PaymentSender, PaymentPlan, AuthorizationType
 from checkout_sdk.payments.payments_previous import BillingInformation
-from checkout_sdk.payments.sessions.sessions import SessionPaymentMethodConfiguration
+from checkout_sdk.payments.sessions.sessions import LinksPaymentMethodConfiguration
 
 
 class PaymentLinkRequest:
@@ -38,6 +38,6 @@ class PaymentLinkRequest:
     capture: bool
     capture_on: datetime
     instruction: PaymentInstruction
-    payment_method_configuration: SessionPaymentMethodConfiguration
+    payment_method_configuration: LinksPaymentMethodConfiguration
     payment_plan: PaymentPlan
     authorization_type: AuthorizationType

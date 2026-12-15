@@ -249,8 +249,7 @@ class SessionPaymentCustomerRequest:
 
 
 class AccountHolder:
-    """The account holder's details. Use IndividualAccountHolder, CorporateAccountHolder or
-    GovernmentAccountHolder."""
+    """The account holder's details: IndividualAccountHolder, CorporateAccountHolder or GovernmentAccountHolder."""
     # The account holder type.
     # [Required]
     type: AccountHolderType
@@ -448,10 +447,10 @@ class SessionPaymentMethodConfigurationBase:
     googlepay: GooglePayConfigurationBase
 
 
-class SessionPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
-    """Configurations for payment method-specific settings, with account holders and stored cards.
+class LinksPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
+    """Configurations for payment method-specific settings, with account holders and no stored cards.
 
-    Used by hosted payments and payment links. Payment sessions use FlowPaymentMethodConfiguration.
+    Used by payment links. Hosted payments use SessionPaymentMethodConfiguration, which adds stored cards.
     """
     # Configuration options specific to Apple Pay payments.
     # [Optional]
@@ -462,6 +461,14 @@ class SessionPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
     # Configuration options specific to Google Pay payments.
     # [Optional]
     googlepay: GooglePayConfiguration
+
+
+class SessionPaymentMethodConfiguration(LinksPaymentMethodConfiguration):
+    """Configurations for payment method-specific settings, with account holders and stored cards.
+
+    Used by hosted payments. Payment sessions use FlowPaymentMethodConfiguration; payment links use
+    LinksPaymentMethodConfiguration.
+    """
     # Configuration options specific to stored card payments.
     # [Optional]
     stored_card: StoredCardConfiguration

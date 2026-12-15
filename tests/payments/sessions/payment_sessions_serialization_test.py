@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timezone
+from typing import get_type_hints
 
 from checkout_sdk.json_serializer import JsonSerializer
 from checkout_sdk.common.common import AmountAllocations, Commission, CustomerRetry, Phone
@@ -11,7 +12,7 @@ from checkout_sdk.payments.sessions.sessions import ApplePayConfiguration, Apple
     ApplePayTotalType, BillingAddress, BillingPhone, CardConfiguration, CardConfigurationBase, \
     CorporateAccountHolder, CustomerSummary, FlowApplePayConfiguration, FlowGooglePayConfiguration, \
     FlowPaymentMethodConfiguration, GooglePayConfiguration, GooglePayConfigurationBase, GooglePayTotalPriceStatus, \
-    GovernmentAccountHolder, \
+    GovernmentAccountHolder, LinksPaymentMethodConfiguration, \
     IndividualAccountHolder, Instruction, InstructionPurpose, Item, Locale, PaymentInterfacesProcessingBase, \
     PaymentMethodsType, PaymentSessionsRequest, PaymentSessionWithPaymentRequest, SessionBilling, \
     SessionPaymentCustomerRequest, SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase, \
@@ -444,26 +445,73 @@ class TestSessionPaymentMethodConfigurationSerialization:
             },
         }
 
-    def test_should_serialize_the_hosted_and_links_configuration_without_flow_only_fields(self):
-        # Hosted payments and payment links accept account_holder and store_payment_details only.
+    @staticmethod
+    def _shared_configurations(configuration):
+        holder = IndividualAccountHolder()
+        holder.first_name = 'Toby'
+        holder.last_name = 'Arden'
         applepay = ApplePayConfiguration()
         applepay.store_payment_details = StorePaymentDetails.ENABLED
+        applepay.account_holder = holder
+        card = CardConfiguration()
+        card.store_payment_details = StorePaymentDetails.COLLECT_CONSENT
+        card.account_holder = holder
         googlepay = GooglePayConfiguration()
         googlepay.store_payment_details = StorePaymentDetails.DISABLED
-        configuration = SessionPaymentMethodConfiguration()
+        googlepay.account_holder = holder
         configuration.applepay = applepay
+        configuration.card = card
         configuration.googlepay = googlepay
+        return configuration
 
-        assert 'total_type' not in ApplePayConfiguration.__annotations__
-        assert 'total_price_status' not in GooglePayConfiguration.__annotations__
+    _HOLDER = {'type': 'individual', 'first_name': 'Toby', 'last_name': 'Arden'}
+
+    def test_should_serialize_the_hosted_payments_configuration(self):
+        # Hosted payments accept account_holder and store_payment_details, and stored_card.
+        stored_card = StoredCardConfiguration()
+        stored_card.customer_id = 'cus_y3oqhf46pyzuxjbcn2giaqnb44'
+        stored_card.instrument_ids = ['src_wmlfc3zyhqzehihu7giusaaawu']
+        stored_card.default_instrument_id = 'src_wmlfc3zyhqzehihu7giusaaawu'
+        configuration = self._shared_configurations(SessionPaymentMethodConfiguration())
+        configuration.stored_card = stored_card
+
         assert _serialize(configuration) == {
-            'applepay': {'store_payment_details': 'enabled'},
-            'googlepay': {'store_payment_details': 'disabled'},
+            'applepay': {'store_payment_details': 'enabled', 'account_holder': self._HOLDER},
+            'card': {'store_payment_details': 'collect_consent', 'account_holder': self._HOLDER},
+            'googlepay': {'store_payment_details': 'disabled', 'account_holder': self._HOLDER},
+            'stored_card': {
+                'customer_id': 'cus_y3oqhf46pyzuxjbcn2giaqnb44',
+                'instrument_ids': ['src_wmlfc3zyhqzehihu7giusaaawu'],
+                'default_instrument_id': 'src_wmlfc3zyhqzehihu7giusaaawu',
+            },
         }
+
+    def test_should_serialize_the_payment_links_configuration(self):
+        # Payment links accept account_holder and store_payment_details only.
+        configuration = self._shared_configurations(LinksPaymentMethodConfiguration())
+
+        assert _serialize(configuration) == {
+            'applepay': {'store_payment_details': 'enabled', 'account_holder': self._HOLDER},
+            'card': {'store_payment_details': 'collect_consent', 'account_holder': self._HOLDER},
+            'googlepay': {'store_payment_details': 'disabled', 'account_holder': self._HOLDER},
+        }
+
+    def test_should_keep_flow_only_fields_off_the_shared_configurations(self):
+        assert set(get_type_hints(LinksPaymentMethodConfiguration)) == {'applepay', 'card', 'googlepay'}
+        assert set(get_type_hints(SessionPaymentMethodConfiguration)) == \
+            {'applepay', 'card', 'googlepay', 'stored_card'}
+        assert set(get_type_hints(ApplePayConfiguration)) == {'store_payment_details', 'account_holder'}
+        assert set(get_type_hints(CardConfiguration)) == {'store_payment_details', 'account_holder'}
+        assert set(get_type_hints(GooglePayConfiguration)) == {'store_payment_details', 'account_holder'}
+        assert set(get_type_hints(FlowApplePayConfiguration)) == \
+            {'store_payment_details', 'account_holder', 'total_type'}
+        assert set(get_type_hints(FlowGooglePayConfiguration)) == \
+            {'store_payment_details', 'account_holder', 'total_price_status'}
 
     def test_should_keep_every_configuration_accepted_where_it_was(self):
         # Existing callers pass these classes to create, submit, hosted payments and payment links.
         assert issubclass(FlowPaymentMethodConfiguration, SessionPaymentMethodConfiguration)
+        assert issubclass(SessionPaymentMethodConfiguration, LinksPaymentMethodConfiguration)
         assert issubclass(FlowApplePayConfiguration, ApplePayConfiguration)
         assert issubclass(FlowGooglePayConfiguration, GooglePayConfiguration)
         assert issubclass(SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase)
