@@ -12,7 +12,7 @@ from checkout_sdk.payments.sessions.sessions import ApplePayConfiguration, Apple
     ApplePayTotalType, BillingAddress, BillingPhone, CardConfiguration, CardConfigurationBase, \
     CorporateAccountHolder, CustomerSummary, FlowApplePayConfiguration, FlowGooglePayConfiguration, \
     FlowPaymentMethodConfiguration, GooglePayConfiguration, GooglePayConfigurationBase, GooglePayTotalPriceStatus, \
-    GovernmentAccountHolder, LinksPaymentMethodConfiguration, \
+    GovernmentAccountHolder, \
     IndividualAccountHolder, Instruction, InstructionPurpose, Item, Locale, PaymentInterfacesProcessingBase, \
     PaymentMethodsType, PaymentSessionsRequest, PaymentSessionWithPaymentRequest, SessionBilling, \
     SessionPaymentCustomerRequest, SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase, \
@@ -487,8 +487,8 @@ class TestSessionPaymentMethodConfigurationSerialization:
         }
 
     def test_should_serialize_the_payment_links_configuration(self):
-        # Payment links accept account_holder and store_payment_details only.
-        configuration = self._shared_configurations(LinksPaymentMethodConfiguration())
+        # Payment links take the same class; callers leave stored_card unset.
+        configuration = self._shared_configurations(SessionPaymentMethodConfiguration())
 
         assert _serialize(configuration) == {
             'applepay': {'store_payment_details': 'enabled', 'account_holder': self._HOLDER},
@@ -497,7 +497,6 @@ class TestSessionPaymentMethodConfigurationSerialization:
         }
 
     def test_should_keep_flow_only_fields_off_the_shared_configurations(self):
-        assert set(get_type_hints(LinksPaymentMethodConfiguration)) == {'applepay', 'card', 'googlepay'}
         assert set(get_type_hints(SessionPaymentMethodConfiguration)) == \
             {'applepay', 'card', 'googlepay', 'stored_card'}
         assert set(get_type_hints(ApplePayConfiguration)) == {'store_payment_details', 'account_holder'}
@@ -511,7 +510,6 @@ class TestSessionPaymentMethodConfigurationSerialization:
     def test_should_keep_every_configuration_accepted_where_it_was(self):
         # Existing callers pass these classes to create, submit, hosted payments and payment links.
         assert issubclass(FlowPaymentMethodConfiguration, SessionPaymentMethodConfiguration)
-        assert issubclass(SessionPaymentMethodConfiguration, LinksPaymentMethodConfiguration)
         assert issubclass(FlowApplePayConfiguration, ApplePayConfiguration)
         assert issubclass(FlowGooglePayConfiguration, GooglePayConfiguration)
         assert issubclass(SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase)

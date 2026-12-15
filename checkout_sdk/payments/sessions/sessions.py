@@ -447,10 +447,11 @@ class SessionPaymentMethodConfigurationBase:
     googlepay: GooglePayConfigurationBase
 
 
-class LinksPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
-    """Configurations for payment method-specific settings, with account holders and no stored cards.
+class SessionPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
+    """Configurations for payment method-specific settings, with account holders and stored cards.
 
-    Used by payment links. Hosted payments use SessionPaymentMethodConfiguration, which adds stored cards.
+    Used by hosted payments and payment links. Payment links do not accept stored_card. Payment
+    sessions use FlowPaymentMethodConfiguration.
     """
     # Configuration options specific to Apple Pay payments.
     # [Optional]
@@ -461,15 +462,8 @@ class LinksPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
     # Configuration options specific to Google Pay payments.
     # [Optional]
     googlepay: GooglePayConfiguration
-
-
-class SessionPaymentMethodConfiguration(LinksPaymentMethodConfiguration):
-    """Configurations for payment method-specific settings, with account holders and stored cards.
-
-    Used by hosted payments. Payment sessions use FlowPaymentMethodConfiguration; payment links use
-    LinksPaymentMethodConfiguration.
-    """
-    # Configuration options specific to stored card payments.
+    # Configuration options specific to stored card payments. Accepted by payment sessions and
+    # hosted payments; payment links do not accept it.
     # [Optional]
     stored_card: StoredCardConfiguration
 
