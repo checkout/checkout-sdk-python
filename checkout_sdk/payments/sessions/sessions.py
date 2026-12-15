@@ -343,10 +343,17 @@ class ApplePayConfigurationBase:
 
 
 class ApplePayConfiguration(ApplePayConfigurationBase):
-    """Configuration options specific to Apple Pay payments, as accepted by POST /payment-sessions."""
+    """Configuration options specific to Apple Pay payments, with the account holder.
+
+    Used by hosted payments and payment links. Payment sessions use FlowApplePayConfiguration.
+    """
     # The account holder's details.
     # [Optional]
     account_holder: AccountHolder
+
+
+class FlowApplePayConfiguration(ApplePayConfiguration):
+    """Configuration options specific to Apple Pay payments, as accepted by POST /payment-sessions."""
     # The type of the Apple Pay payment total line item. Defaults to final.
     # [Optional]
     total_type: ApplePayTotalType
@@ -365,7 +372,10 @@ class CardConfigurationBase:
 
 
 class CardConfiguration(CardConfigurationBase):
-    """Configuration options specific to card payments, as accepted by POST /payment-sessions."""
+    """Configuration options specific to card payments, with the account holder.
+
+    Used by payment sessions, hosted payments and payment links.
+    """
     # The account holder's details.
     # [Optional]
     account_holder: AccountHolder
@@ -384,10 +394,17 @@ class GooglePayConfigurationBase:
 
 
 class GooglePayConfiguration(GooglePayConfigurationBase):
-    """Configuration options specific to Google Pay payments, as accepted by POST /payment-sessions."""
+    """Configuration options specific to Google Pay payments, with the account holder.
+
+    Used by hosted payments and payment links. Payment sessions use FlowGooglePayConfiguration.
+    """
     # The account holder's details.
     # [Optional]
     account_holder: AccountHolder
+
+
+class FlowGooglePayConfiguration(GooglePayConfiguration):
+    """Configuration options specific to Google Pay payments, as accepted by POST /payment-sessions."""
     # The status of the Google Pay payment total price. Defaults to final.
     # [Optional]
     total_price_status: GooglePayTotalPriceStatus
@@ -432,7 +449,10 @@ class SessionPaymentMethodConfigurationBase:
 
 
 class SessionPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
-    """Configurations for payment method-specific settings, as accepted by POST /payment-sessions."""
+    """Configurations for payment method-specific settings, with account holders and stored cards.
+
+    Used by hosted payments and payment links. Payment sessions use FlowPaymentMethodConfiguration.
+    """
     # Configuration options specific to Apple Pay payments.
     # [Optional]
     applepay: ApplePayConfiguration
@@ -445,6 +465,16 @@ class SessionPaymentMethodConfiguration(SessionPaymentMethodConfigurationBase):
     # Configuration options specific to stored card payments.
     # [Optional]
     stored_card: StoredCardConfiguration
+
+
+class FlowPaymentMethodConfiguration(SessionPaymentMethodConfiguration):
+    """Configurations for payment method-specific settings, as accepted by POST /payment-sessions."""
+    # Configuration options specific to Apple Pay payments.
+    # [Optional]
+    applepay: FlowApplePayConfiguration
+    # Configuration options specific to Google Pay payments.
+    # [Optional]
+    googlepay: FlowGooglePayConfiguration
 
 
 class Item:
@@ -565,7 +595,7 @@ class PaymentSessionsRequest:
     processing_channel_id: str
     # Configurations for payment method-specific settings.
     # [Optional]
-    payment_method_configuration: SessionPaymentMethodConfiguration
+    payment_method_configuration: FlowPaymentMethodConfiguration
     # The line items in the order.
     # [Optional]
     # min 1 items, max 1000 items

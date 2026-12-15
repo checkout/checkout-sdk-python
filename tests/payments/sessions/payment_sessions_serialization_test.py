@@ -8,8 +8,10 @@ from checkout_sdk.payments.payments import AuthorizationType, BillingDescriptor,
     PaymentIndividualSender, PaymentPlan, PaymentRecipient, PaymentType, ProcessingSettings, RiskRequest, \
     ShippingDetails, ThreeDsRequest
 from checkout_sdk.payments.sessions.sessions import ApplePayConfiguration, ApplePayConfigurationBase, \
-    ApplePayTotalType, BillingAddress, CardConfiguration, CardConfigurationBase, CorporateAccountHolder, \
-    GooglePayConfiguration, GooglePayConfigurationBase, GooglePayTotalPriceStatus, GovernmentAccountHolder, \
+    ApplePayTotalType, BillingAddress, BillingPhone, CardConfiguration, CardConfigurationBase, \
+    CorporateAccountHolder, CustomerSummary, FlowApplePayConfiguration, FlowGooglePayConfiguration, \
+    FlowPaymentMethodConfiguration, GooglePayConfiguration, GooglePayConfigurationBase, GooglePayTotalPriceStatus, \
+    GovernmentAccountHolder, \
     IndividualAccountHolder, Instruction, InstructionPurpose, Item, Locale, PaymentInterfacesProcessingBase, \
     PaymentMethodsType, PaymentSessionsRequest, PaymentSessionWithPaymentRequest, SessionBilling, \
     SessionPaymentCustomerRequest, SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase, \
@@ -148,15 +150,41 @@ class TestPaymentSessionsRequestSerialization:
     def test_should_serialize_all_properties(self):
         address = BillingAddress()
         address.country = 'GB'
+        address.address_line1 = '123 High St.'
+        address.address_line2 = 'Flat 456'
+        address.city = 'London'
+        address.state = 'LND'
+        address.zip = 'SW1A 1AA'
+        billing_phone = BillingPhone()
+        billing_phone.country_code = '+44'
+        billing_phone.number = '207 946 0000'
         billing = SessionBilling()
         billing.address = address
+        billing.phone = billing_phone
 
         billing_descriptor = BillingDescriptor()
         billing_descriptor.name = 'SUPERHEROES.COM'
         billing_descriptor.city = 'GOTHAM'
 
+        summary = CustomerSummary()
+        summary.registration_date = '2023-07-19'
+        summary.first_transaction_date = '2023-07-20'
+        summary.last_payment_date = '2024-01-01'
+        summary.total_order_count = 6
+        summary.last_payment_amount = 55.99
+        summary.is_premium_customer = True
+        summary.is_returning_customer = True
+        summary.lifetime_value = 530.75
+        customer_phone = BillingPhone()
+        customer_phone.country_code = '+1'
+        customer_phone.number = '415 555 2671'
         customer = SessionPaymentCustomerRequest()
         customer.email = 'jia.tsang@example.com'
+        customer.name = 'Jia Tsang'
+        customer.id = 'cus_y3oqhf46pyzuxjbcn2giaqnb44'
+        customer.phone = customer_phone
+        customer.tax_number = '1234567'
+        customer.summary = summary
 
         shipping_phone = Phone()
         shipping_phone.country_code = '+1'
@@ -177,7 +205,7 @@ class TestPaymentSessionsRequestSerialization:
         stored_card.customer_id = 'cus_y3oqhf46pyzuxjbcn2giaqnb44'
         stored_card.instrument_ids = ['src_wmlfc3zyhqzehihu7giusaaawu', 'src_nwd3m4in3hkuddfpjsaevunhdy']
         stored_card.default_instrument_id = 'src_wmlfc3zyhqzehihu7giusaaawu'
-        payment_method_configuration = SessionPaymentMethodConfiguration()
+        payment_method_configuration = FlowPaymentMethodConfiguration()
         payment_method_configuration.stored_card = stored_card
 
         item = Item()
@@ -250,14 +278,34 @@ class TestPaymentSessionsRequestSerialization:
         assert _serialize(request) == {
             'amount': 1000,
             'currency': 'GBP',
-            'billing': {'address': {'country': 'GB'}},
+            'billing': {
+                'address': {'country': 'GB', 'address_line1': '123 High St.', 'address_line2': 'Flat 456',
+                            'city': 'London', 'state': 'LND', 'zip': 'SW1A 1AA'},
+                'phone': {'country_code': '+44', 'number': '207 946 0000'},
+            },
             'success_url': 'https://example.com/payments/success',
             'failure_url': 'https://example.com/payments/failure',
             'payment_type': 'Regular',
             'billing_descriptor': {'name': 'SUPERHEROES.COM', 'city': 'GOTHAM'},
             'reference': 'ORD-123A',
             'description': 'Payment for gold necklace',
-            'customer': {'email': 'jia.tsang@example.com'},
+            'customer': {
+                'email': 'jia.tsang@example.com',
+                'name': 'Jia Tsang',
+                'id': 'cus_y3oqhf46pyzuxjbcn2giaqnb44',
+                'phone': {'country_code': '+1', 'number': '415 555 2671'},
+                'tax_number': '1234567',
+                'summary': {
+                    'registration_date': '2023-07-19',
+                    'first_transaction_date': '2023-07-20',
+                    'last_payment_date': '2024-01-01',
+                    'total_order_count': 6,
+                    'last_payment_amount': 55.99,
+                    'is_premium_customer': True,
+                    'is_returning_customer': True,
+                    'lifetime_value': 530.75,
+                },
+            },
             'shipping': {'phone': {'country_code': '+1', 'number': '415 555 2671'}},
             'recipient': {'account_number': '5555554444'},
             'processing': {'aft': True},
@@ -357,7 +405,7 @@ class TestSessionPaymentMethodConfigurationSerialization:
         government.company_name = 'Gotham City Council'
         government.account_name_inquiry = True
 
-        applepay = ApplePayConfiguration()
+        applepay = FlowApplePayConfiguration()
         applepay.store_payment_details = StorePaymentDetails.ENABLED
         applepay.account_holder = individual
         applepay.total_type = ApplePayTotalType.PENDING
@@ -366,12 +414,12 @@ class TestSessionPaymentMethodConfigurationSerialization:
         card.store_payment_details = StorePaymentDetails.COLLECT_CONSENT
         card.account_holder = corporate
 
-        googlepay = GooglePayConfiguration()
+        googlepay = FlowGooglePayConfiguration()
         googlepay.store_payment_details = StorePaymentDetails.DISABLED
         googlepay.account_holder = government
         googlepay.total_price_status = GooglePayTotalPriceStatus.ESTIMATED
 
-        configuration = SessionPaymentMethodConfiguration()
+        configuration = FlowPaymentMethodConfiguration()
         configuration.applepay = applepay
         configuration.card = card
         configuration.googlepay = googlepay
@@ -396,8 +444,28 @@ class TestSessionPaymentMethodConfigurationSerialization:
             },
         }
 
-    def test_should_keep_the_create_configuration_a_submit_configuration(self):
-        # Existing callers pass the create configuration to submit; it stays accepted.
+    def test_should_serialize_the_hosted_and_links_configuration_without_flow_only_fields(self):
+        # Hosted payments and payment links accept account_holder and store_payment_details only.
+        applepay = ApplePayConfiguration()
+        applepay.store_payment_details = StorePaymentDetails.ENABLED
+        googlepay = GooglePayConfiguration()
+        googlepay.store_payment_details = StorePaymentDetails.DISABLED
+        configuration = SessionPaymentMethodConfiguration()
+        configuration.applepay = applepay
+        configuration.googlepay = googlepay
+
+        assert 'total_type' not in ApplePayConfiguration.__annotations__
+        assert 'total_price_status' not in GooglePayConfiguration.__annotations__
+        assert _serialize(configuration) == {
+            'applepay': {'store_payment_details': 'enabled'},
+            'googlepay': {'store_payment_details': 'disabled'},
+        }
+
+    def test_should_keep_every_configuration_accepted_where_it_was(self):
+        # Existing callers pass these classes to create, submit, hosted payments and payment links.
+        assert issubclass(FlowPaymentMethodConfiguration, SessionPaymentMethodConfiguration)
+        assert issubclass(FlowApplePayConfiguration, ApplePayConfiguration)
+        assert issubclass(FlowGooglePayConfiguration, GooglePayConfiguration)
         assert issubclass(SessionPaymentMethodConfiguration, SessionPaymentMethodConfigurationBase)
         assert issubclass(ApplePayConfiguration, ApplePayConfigurationBase)
         assert issubclass(CardConfiguration, CardConfigurationBase)
