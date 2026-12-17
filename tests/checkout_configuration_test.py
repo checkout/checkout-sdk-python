@@ -62,7 +62,9 @@ def test_environment_production_urls():
         ("pl-vkuhvk4v", "https://pl-vkuhvk4v.api.sandbox.checkout.com/",
          "https://vkuhvk4v.access.sandbox.checkout.com/connect/token"),
         ("pl-abc123", "https://pl-abc123.api.sandbox.checkout.com/",
-         "https://abc123.access.sandbox.checkout.com/connect/token")
+         "https://abc123.access.sandbox.checkout.com/connect/token"),
+        ("plabc", "https://plabc.api.sandbox.checkout.com/",
+         "https://plabc.access.sandbox.checkout.com/connect/token")
     ]
 )
 def test_should_create_configuration_with_subdomain(subdomain, expected_url, expected_authorization_uri):

@@ -175,8 +175,10 @@ def test_should_request_oauth_token_without_private_link_prefix(environment, sub
         'token_type': 'Bearer',
         'expires_in': 3600
     }
+    mock_api_response = Mock()
+    mock_api_response.text = ''
     mock_session = Mock()
-    mock_session.request.return_value = mock_response
+    mock_session.request.side_effect = [mock_response, mock_api_response]
     http_client_builder = Mock(spec=HttpClientBuilderInterface)
     http_client_builder.get_client.return_value = mock_session
 
@@ -190,7 +192,10 @@ def test_should_request_oauth_token_without_private_link_prefix(environment, sub
         .build()
 
     assert mock_session.request.call_args.kwargs['url'] == expected_token_url
-    assert sdk.payments._api_client._base_uri == expected_api_url
+
+    sdk.payments.get_payment_details('pay_123')
+
+    assert mock_session.request.call_args.kwargs['url'] == expected_api_url + 'payments/pay_123'
 
 
 def test_should_fail_create_default_sdk():

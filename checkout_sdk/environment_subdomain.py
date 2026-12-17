@@ -9,8 +9,8 @@ class EnvironmentSubdomain:
     """
     Merchant-specific subdomain (MSSD) URLs for an environment.
 
-    The subdomain is prepended to the API host. A Private Link subdomain (pl- prefix) applies to
-    the API host only: the OAuth token host always uses the subdomain without the pl- prefix.
+    The subdomain is prepended to the API host and to the OAuth token host; a Private Link pl-
+    prefix applies to the API host only, so the OAuth token host uses the subdomain without it.
     See https://api-reference.checkout.com/#section/Base-URLs
     """
 
@@ -53,7 +53,7 @@ class EnvironmentSubdomain:
         Raises:
             CheckoutArgumentException: if the subdomain is not a valid merchant-specific subdomain
         """
-        regex = r'(?:pl-)?[a-z0-9]+'
+        regex = '(?:' + re.escape(EnvironmentSubdomain.__PRIVATE_LINK_PREFIX) + ')?[a-z0-9]+'
         if subdomain is None or not re.fullmatch(regex, subdomain):
             raise CheckoutArgumentException(
                 'invalid environment subdomain - provide your merchant-specific subdomain, '

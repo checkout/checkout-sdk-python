@@ -24,6 +24,20 @@ class OAuthSdk(CheckoutSdkBuilder, metaclass=ABCMeta):
         return self
 
     def authorization_uri(self, authorization_uri: str):
+        """
+        Sets a custom OAuth token URL.
+
+        By default the token URL is derived from the environment_subdomain, without the Private
+        Link pl- prefix (for example https://vkuhvk4v.access.checkout.com/connect/token). A custom
+        token URL cannot be combined with environment_subdomain; combine it with
+        use_legacy_domain() instead.
+
+        Args:
+            authorization_uri: the full OAuth token URL
+
+        Returns:
+            this builder
+        """
         self._authorization_uri = authorization_uri
         return self
 
