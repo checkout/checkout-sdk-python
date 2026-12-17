@@ -23,6 +23,20 @@ class CheckoutSdkBuilder:
         return self
 
     def environment_subdomain(self, subdomain: Optional[str]):
+        """
+        Sets the merchant-specific subdomain, typically the first 8 characters of your client ID
+        excluding the cli_ prefix. Requests to the API host are sent to that subdomain.
+
+        Private Link merchants may pass their pl- prefixed subdomain. The pl- prefix applies to the
+        API host only: the OAuth token request uses the subdomain without it.
+        See https://api-reference.checkout.com/#section/Base-URLs
+
+        Args:
+            subdomain: the merchant-specific subdomain, optionally with the Private Link pl- prefix
+
+        Returns:
+            this builder
+        """
         self._subdomain = subdomain
         return self
 
