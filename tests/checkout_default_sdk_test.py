@@ -150,6 +150,49 @@ def test_should_create_oauth_sdk_with_authorization_uri_and_legacy_domain():
     assert mock_session.request.call_args.kwargs['url'] == 'https://custom.example.com/connect/token'
 
 
+@pytest.mark.parametrize(
+    "environment, subdomain, expected_token_url, expected_api_url",
+    [
+        (Environment.sandbox(), "vkuhvk4v",
+         "https://vkuhvk4v.access.sandbox.checkout.com/connect/token",
+         "https://vkuhvk4v.api.sandbox.checkout.com/"),
+        (Environment.sandbox(), "pl-vkuhvk4v",
+         "https://vkuhvk4v.access.sandbox.checkout.com/connect/token",
+         "https://pl-vkuhvk4v.api.sandbox.checkout.com/"),
+        (Environment.production(), "vkuhvk4v",
+         "https://vkuhvk4v.access.checkout.com/connect/token",
+         "https://vkuhvk4v.api.checkout.com/"),
+        (Environment.production(), "pl-vkuhvk4v",
+         "https://vkuhvk4v.access.checkout.com/connect/token",
+         "https://pl-vkuhvk4v.api.checkout.com/")
+    ]
+)
+def test_should_request_oauth_token_without_private_link_prefix(environment, subdomain, expected_token_url,
+                                                                expected_api_url):
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        'access_token': 'fake_token',
+        'token_type': 'Bearer',
+        'expires_in': 3600
+    }
+    mock_session = Mock()
+    mock_session.request.return_value = mock_response
+    http_client_builder = Mock(spec=HttpClientBuilderInterface)
+    http_client_builder.get_client.return_value = mock_session
+
+    sdk = CheckoutSdk \
+        .builder() \
+        .oauth() \
+        .client_credentials('client_id', 'client_secret') \
+        .environment(environment) \
+        .environment_subdomain(subdomain) \
+        .http_client_builder(http_client_builder) \
+        .build()
+
+    assert mock_session.request.call_args.kwargs['url'] == expected_token_url
+    assert sdk.payments._api_client._base_uri == expected_api_url
+
+
 def test_should_fail_create_default_sdk():
     with pytest.raises(CheckoutArgumentException):
         CheckoutSdk \

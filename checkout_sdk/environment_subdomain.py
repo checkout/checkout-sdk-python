@@ -6,9 +6,37 @@ from checkout_sdk.exception import CheckoutArgumentException
 
 
 class EnvironmentSubdomain:
+    """
+    Merchant-specific subdomain (MSSD) URLs for an environment.
+
+    The subdomain is prepended to the API host. A Private Link subdomain (pl- prefix) applies to
+    the API host only: the OAuth token host always uses the subdomain without the pl- prefix.
+    See https://api-reference.checkout.com/#section/Base-URLs
+    """
+
+    __PRIVATE_LINK_PREFIX = 'pl-'
+
     def __init__(self, environment: Environment, subdomain: str):
+        """
+        Args:
+            environment: the environment whose hosts receive the subdomain
+            subdomain: the merchant-specific subdomain, optionally with the Private Link pl- prefix
+
+        Raises:
+            CheckoutArgumentException: if the subdomain is not a valid merchant-specific subdomain
+        """
+        # API base URL with the subdomain as given, pl- prefix included,
+        # e.g. https://pl-vkuhvk4v.api.checkout.com/
         self.base_uri = self.create_url_with_subdomain(environment.base_uri, subdomain)
-        self.authorization_uri = self.create_url_with_subdomain(environment.authorization_uri, subdomain)
+        # OAuth token URL with the subdomain without the Private Link pl- prefix, which applies to
+        # the API host only, e.g. https://vkuhvk4v.access.checkout.com/connect/token
+        self.authorization_uri = self.create_url_with_subdomain(environment.authorization_uri,
+                                                                self.__without_private_link_prefix(subdomain))
+
+    @staticmethod
+    def __without_private_link_prefix(subdomain: str) -> str:
+        prefix = EnvironmentSubdomain.__PRIVATE_LINK_PREFIX
+        return subdomain[len(prefix):] if subdomain.startswith(prefix) else subdomain
 
     @staticmethod
     def create_url_with_subdomain(original_url: str, subdomain: str):
