@@ -8,11 +8,35 @@ from requests import HTTPError, Session, ConnectionError, Timeout
 
 from checkout_sdk.authorization_type import AuthorizationType
 from checkout_sdk.environment import Environment
+from checkout_sdk._transport import TOKEN_REQUEST_FAILED_MESSAGE, send_request
 from checkout_sdk.exception import CheckoutAuthorizationException, CheckoutArgumentException
 from checkout_sdk.oauth_access_token import OAuthAccessToken
 from checkout_sdk.platform_type import PlatformType
 from checkout_sdk.sdk_authorization import SdkAuthorization
 from checkout_sdk.sdk_credentials import SdkCredentials
+
+
+def _client_credential_text(value):
+    """
+    Converts a client id or secret once to the value the token request sends.
+
+    requests sends bytes as given and any other value as its str() text, encoded as Latin-1 in the
+    Basic authorization header.
+
+    Args:
+        value: the client id or secret
+
+    Returns:
+        bytes as given, otherwise a plain str copy of the text, or None if the text is outside Latin-1
+    """
+    if isinstance(value, bytes):
+        return bytes(value)
+    text = str.__str__(value) if isinstance(value, str) else str.__str__(str(value))
+    try:
+        text.encode('latin-1')
+    except UnicodeEncodeError:
+        return None
+    return text
 
 
 class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
@@ -27,6 +51,22 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
                  client_secret: str,
                  authorization_uri: str,
                  scopes: list):
+        """
+        Args:
+            http_client: the HTTP client for the token request
+            environment: the environment whose token URL is used when no authorization URI is given
+            client_id: the OAuth client id
+            client_secret: the OAuth client secret
+            authorization_uri: the token URL, or None for the environment's
+            scopes: the OAuth scopes to request
+
+        Raises:
+            CheckoutArgumentException: if the client id or secret is empty or its text is outside
+                Latin-1, or if neither an environment nor an authorization URI is given.
+        """
+        # Converted once: the text checked is the text the token request sends.
+        client_id = _client_credential_text(client_id) if client_id else client_id
+        client_secret = _client_credential_text(client_secret) if client_secret else client_secret
         self.validate_arguments(environment, client_id, client_secret, authorization_uri)
         self.__http_client = http_client
         self.__client_id = client_id
@@ -36,6 +76,19 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
 
     @staticmethod
     def validate_arguments(environment: Environment, client_id: str, client_secret: str, authorization_uri: str):
+        """
+        Checks the OAuth configuration.
+
+        Args:
+            environment: the environment, or None when an authorization URI is given
+            client_id: the OAuth client id
+            client_secret: the OAuth client secret
+            authorization_uri: the token URL, or None
+
+        Raises:
+            CheckoutArgumentException: if the client id or secret is empty or None, or if neither an
+                environment nor an authorization URI is given.
+        """
         if not client_id or not client_secret:
             raise CheckoutArgumentException(
                 "Invalid OAuth 'client_id' or 'client_secret'")
@@ -68,7 +121,9 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
             CheckoutAuthorizationException: if the token endpoint answers with an error status, the connection
                 cannot be established, or the request times out while waiting for the response. A response body
                 that stops arriving is reported by requests as a connection error, so it raises the "Unable to
-                establish connection" message even though the connection was made.
+                establish connection" message even though the connection was made. When the HTTP layer raises
+                a ValueError for the request, the message is `OAuth token request failed (<error class>)` and
+                the error has no cause or context.
         """
         if self.__access_token is not None and self.__access_token.is_valid():
             return self.__access_token
@@ -81,9 +136,11 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
         }
 
         try:
-            response = self.__http_client.request(method='POST', url=self.__authorization_uri,
-                                                  data=data, allow_redirects=False,
-                                                  auth=(self.__client_id, self.__client_secret))
+            response = send_request(self.__http_client, CheckoutAuthorizationException,
+                                    TOKEN_REQUEST_FAILED_MESSAGE,
+                                    method='POST', url=self.__authorization_uri,
+                                    data=data, allow_redirects=False,
+                                    auth=(self.__client_id, self.__client_secret))
             response.raise_for_status()
         except HTTPError as err:
             try:
