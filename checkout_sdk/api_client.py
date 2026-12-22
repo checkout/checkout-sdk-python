@@ -16,6 +16,7 @@ from checkout_sdk.checkout_configuration import CheckoutConfiguration
 from checkout_sdk.checkout_response import ResponseWrapper
 from checkout_sdk.exception import CheckoutApiException, CheckoutException
 from checkout_sdk.files.files import FileRequest
+from checkout_sdk._transport import REQUEST_FAILED_MESSAGE, checked_header_value, send_request
 from checkout_sdk.json_serializer import JsonSerializer
 from checkout_sdk.properties import VERSION
 from checkout_sdk.sdk_authorization import SdkAuthorization
@@ -31,7 +32,7 @@ def _transport_error_message(err):
     if isinstance(err, RequestsConnectionError):
         return 'Connection failed'
     if isinstance(err, RequestException) or not err.strerror:
-        return 'Request failed ({})'.format(type(err).__name__)
+        return REQUEST_FAILED_MESSAGE.format(type(err).__name__)
     return err.strerror
 
 
@@ -104,7 +105,32 @@ class ApiClient:
                file_request: FileRequest = None,
                multipart_file=None,
                headers=None):
+        """
+        Sends a request to the API.
 
+        Args:
+            method: the HTTP method
+            path: the request path, relative to the base URI
+            authorization: the authorization the Authorization header is built from
+            body: the request body, sent as JSON
+            idempotency_key: the Cko-Idempotency-Key header value
+            params: the query parameters
+            file_request: the file to upload as multipart form data
+            multipart_file: the name of the multipart field that holds the file
+            headers: an object whose public attributes are sent as headers
+
+        Returns:
+            ResponseWrapper: the response metadata and contents.
+
+        Raises:
+            CheckoutArgumentException: if a header value the SDK builds is not str or bytes, starts with
+                whitespace, or holds CR, LF or a character outside Latin-1; raised before the request,
+                and the message names no value.
+            CheckoutApiException: if the API answers with an error status.
+            CheckoutException: if the request cannot be sent or no response arrives. When the HTTP layer
+                raises a ValueError for the request, the message is `Request failed (<error class>)` and
+                the error has no cause or context.
+        """
         request_headers = {
             'User-Agent': 'checkout-sdk-python/' + VERSION,
             'Accept': 'application/json',
@@ -118,6 +144,9 @@ class ApiClient:
             custom_headers = self._process_custom_headers(headers)
             request_headers.update(custom_headers)
 
+        # Checked before the log line and the request.
+        request_headers = {name: checked_header_value(value) for name, value in request_headers.items()}
+
         base_uri = self._base_uri + path
 
         files = None
@@ -127,12 +156,13 @@ class ApiClient:
 
             self._logger.info(method + ' ' + path)
 
-            response = self._http_client.request(method=method,
-                                                 url=base_uri,
-                                                 headers=request_headers,
-                                                 params=params_dict,
-                                                 data=json_body,
-                                                 files=files)
+            response = send_request(self._http_client, CheckoutException, REQUEST_FAILED_MESSAGE,
+                                    method=method,
+                                    url=base_uri,
+                                    headers=request_headers,
+                                    params=params_dict,
+                                    data=json_body,
+                                    files=files)
 
             response.raise_for_status()
         except HTTPError as err:

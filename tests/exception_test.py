@@ -1,3 +1,5 @@
+import traceback
+
 import pytest
 import requests
 from unittest.mock import MagicMock, Mock
@@ -292,7 +294,11 @@ def test_checkout_exception_omits_authorization_and_query_markers():
 
     assert header_marker not in str(exc_info.value)
     assert str(exc_info.value) == 'Request failed (InvalidHeader)'
-    assert exc_info.value.__cause__ is invalid_header
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__context__ is None
+    rendered = ''.join(traceback.format_exception(type(exc_info.value), exc_info.value,
+                                                  exc_info.value.__traceback__))
+    assert header_marker not in rendered
 
     def request(url, params=None, **_kwargs):
         raise requests.exceptions.ConnectionError(

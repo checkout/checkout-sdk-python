@@ -37,12 +37,22 @@ class DefaultSdk(StaticKeys):
         return OAuthSdk()
 
     def build(self):
+        """
+        Builds the SDK with the configured keys.
+
+        Returns:
+            CheckoutApi: the SDK client.
+
+        Raises:
+            CheckoutArgumentException: if the environment settings are invalid, or if the secret key or
+                a given public key does not match its format. The message names no key.
+        """
         self._validate_environment_settings()
-        validate_secret_key(self._SECRET_KEY_PATTERN, self._secret_key)
-        validate_public_key(self._PUBLIC_KEY_PATTERN, self._public_key)
+        secret_key = validate_secret_key(self._SECRET_KEY_PATTERN, self._secret_key)
+        public_key = validate_public_key(self._PUBLIC_KEY_PATTERN, self._public_key)
         environment_subdomain = self._environment_subdomain
         configuration = CheckoutConfiguration(
-            credentials=DefaultKeysSdkCredentials(secret_key=self._secret_key, public_key=self._public_key),
+            credentials=DefaultKeysSdkCredentials(secret_key=secret_key, public_key=public_key),
             environment=self._environment,
             http_client=self._http_client,
             environment_subdomain=environment_subdomain)

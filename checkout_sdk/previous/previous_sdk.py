@@ -10,8 +10,11 @@ from checkout_sdk.static_keys_builder import StaticKeysBuilder, validate_secret_
 
 
 class PreviousStaticKeys(StaticKeysBuilder, metaclass=ABCMeta):
-    _PUBLIC_KEY_PATTERN = '^pk_(test_)?(\\w{8})-(\\w{4})-(\\w{4})-(\\w{4})-(\\w{12})$'
-    _SECRET_KEY_PATTERN = '^sk_(test_)?(\\w{8})-(\\w{4})-(\\w{4})-(\\w{4})-(\\w{12})$'
+    # Groups of ASCII letters, digits and underscore; the whole key must match (validate_key).
+    _PUBLIC_KEY_PATTERN = ('^pk_(test_)?([A-Za-z0-9_]{8})-([A-Za-z0-9_]{4})-([A-Za-z0-9_]{4})-'
+                           '([A-Za-z0-9_]{4})-([A-Za-z0-9_]{12})$')
+    _SECRET_KEY_PATTERN = ('^sk_(test_)?([A-Za-z0-9_]{8})-([A-Za-z0-9_]{4})-([A-Za-z0-9_]{4})-'
+                           '([A-Za-z0-9_]{4})-([A-Za-z0-9_]{12})$')
 
     def secret_key(self, secret_key):
         super().secret_key(secret_key)
@@ -33,12 +36,22 @@ class PreviousSdk(PreviousStaticKeys):
         return False
 
     def build(self):
+        """
+        Builds the SDK with the configured keys.
+
+        Returns:
+            CheckoutApi: the SDK client.
+
+        Raises:
+            CheckoutArgumentException: if the environment settings are invalid, or if the secret key or
+                a given public key does not match its format. The message names no key.
+        """
         self._validate_environment_settings()
-        validate_secret_key(self._SECRET_KEY_PATTERN, self._secret_key)
-        validate_public_key(self._PUBLIC_KEY_PATTERN, self._public_key)
+        secret_key = validate_secret_key(self._SECRET_KEY_PATTERN, self._secret_key)
+        public_key = validate_public_key(self._PUBLIC_KEY_PATTERN, self._public_key)
         environment_subdomain = self._environment_subdomain
         configuration = CheckoutConfiguration(
-            credentials=PreviousKeysSdkCredentials(secret_key=self._secret_key, public_key=self._public_key),
+            credentials=PreviousKeysSdkCredentials(secret_key=secret_key, public_key=public_key),
             environment=self._environment,
             http_client=self._http_client,
             environment_subdomain=environment_subdomain)
