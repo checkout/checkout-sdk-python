@@ -143,13 +143,19 @@ def test_should_refuse_a_key_that_is_not_text(kind, value):
 
 
 class _LooksEmpty(str):
-    """A str subclass that reports no length."""
+    """A str subclass that reports no length and equality with the empty str."""
 
     def __len__(self):
         return 0
 
     def __bool__(self):
         return False
+
+    def __eq__(self, other):
+        return other == '' or str.__eq__(self, other)
+
+    def __hash__(self):
+        return str.__hash__(self)
 
 
 @pytest.mark.parametrize('value', [0, False, [], b'', _LooksEmpty('pk_NOT_A_KEY')])

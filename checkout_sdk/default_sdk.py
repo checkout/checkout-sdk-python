@@ -45,7 +45,7 @@ class DefaultSdk(StaticKeys):
 
         Raises:
             CheckoutArgumentException: if the environment settings are invalid, or if the secret key or
-                a given public key does not match its format. The message names no key.
+                a given public key does not match its format.
         """
         self._validate_environment_settings()
         secret_key = validate_secret_key(self._SECRET_KEY_PATTERN, self._secret_key)

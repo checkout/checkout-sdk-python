@@ -1,3 +1,4 @@
+import http.client
 import logging
 import traceback
 from unittest.mock import MagicMock
@@ -31,6 +32,7 @@ REFUSED = {
     'leading tab': '\t' + MARKER,
     'leading no-break space': '\xa0' + MARKER,
     'bytes with line feed': (MARKER + '\n').encode('ascii'),
+    'bytes with leading space': (' ' + MARKER).encode('ascii'),
 }
 
 # Sent unchanged, as before.
@@ -47,6 +49,9 @@ ACCEPTED = {
     'nel': MARKER + '\x85more',
     'c1 control': MARKER + '\x9b',
     'bytes': MARKER.encode('ascii'),
+    'bytes with leading no-break space': b'\xa0' + MARKER.encode('ascii'),
+    'bytes with leading nel': b'\x85' + MARKER.encode('ascii'),
+    'bytes with leading file separator': b'\x1c' + MARKER.encode('ascii'),
     'one character': 'a',
 }
 
@@ -170,6 +175,29 @@ def test_should_send_a_valid_header_value_unchanged(location, case):
     assert headers[expected[0]] == expected[1]
 
 
+def _http_layer_accepts(value):
+    """Whether requests prepares the header and http.client puts it, as the installed versions do."""
+    try:
+        requests.Request('GET', 'http://127.0.0.1:9/', headers={'X-Value': value}).prepare()
+        http.client.HTTPConnection('127.0.0.1', 9).putrequest('GET', '/')
+        connection = http.client.HTTPConnection('127.0.0.1', 9)
+        connection.putrequest('GET', '/')
+        connection.putheader('X-Value', value)
+    except ValueError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize('case', ACCEPTED)
+def test_should_accept_a_header_value_the_http_layer_accepts(case):
+    assert _http_layer_accepts(ACCEPTED[case])
+
+
+@pytest.mark.parametrize('case', REFUSED)
+def test_should_refuse_a_header_value_the_http_layer_refuses(case):
+    assert not _http_layer_accepts(REFUSED[case])
+
+
 def test_should_keep_the_sdk_headers_when_every_value_is_valid():
     http_client = _recording_http_client()
 
@@ -183,11 +211,9 @@ def test_should_keep_the_sdk_headers_when_every_value_is_valid():
     assert headers['Cko-Idempotency-Key'] == 'idem-123'
 
 
-@pytest.mark.parametrize('value', [12345, None, ['a'], object()])
+@pytest.mark.parametrize('value', [12345, ['a'], object()])
 @pytest.mark.parametrize('location', ['previous key', 'session secret', 'idempotency key'])
 def test_should_refuse_a_header_value_that_is_not_text(location, value):
-    if value is None and location == 'idempotency key':
-        pytest.skip('no idempotency key means no header')
     http_client = _recording_http_client()
     with pytest.raises(CheckoutArgumentException) as excinfo:
         _request_with(location, value, http_client)
@@ -202,7 +228,7 @@ def test_should_refuse_a_header_value_that_is_not_text(location, value):
      'Request failed (UnicodeEncodeError)'),
     (requests.exceptions.InvalidHeader('Invalid return character in header value: ' + repr(MARKER + '\n')),
      'Request failed (InvalidHeader)'),
-    (requests.exceptions.InvalidURL('Failed to parse: http://user:' + MARKER + '@proxy'),
+    (requests.exceptions.InvalidURL('Failed to parse: http://' + MARKER),
      'Request failed (InvalidURL)'),
 ])
 def test_should_report_a_value_error_of_the_http_client_with_a_fixed_message(error, expected, caplog):

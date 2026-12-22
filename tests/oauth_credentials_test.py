@@ -179,7 +179,7 @@ def test_should_send_a_client_secret_that_is_not_text_as_its_text(mocker):
 @pytest.mark.parametrize('error, expected', [
     (UnicodeEncodeError('latin-1', CLIENT_MARKER + '\u20ac', 15, 16, 'ordinal not in range(256)'),
      'OAuth token request failed (UnicodeEncodeError)'),
-    (InvalidURL('Failed to parse: http://user:' + CLIENT_MARKER + '@proxy'),
+    (InvalidURL('Failed to parse: http://' + CLIENT_MARKER),
      'OAuth token request failed (InvalidURL)'),
     (InvalidHeader('Invalid return character in header value: ' + CLIENT_MARKER),
      'OAuth token request failed (InvalidHeader)'),

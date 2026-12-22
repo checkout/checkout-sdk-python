@@ -39,7 +39,7 @@ def validate_secret_key(regex, secret_key=None):
     Raises:
         CheckoutArgumentException: if the secret key is missing or does not match the format
     """
-    checked = None if secret_key is None else validate_key(regex, secret_key)
+    checked = validate_key(regex, secret_key)
     if checked is None:
         raise CheckoutArgumentException('invalid secret key')
     return checked
@@ -59,8 +59,11 @@ def validate_public_key(regex, public_key=None):
     Raises:
         CheckoutArgumentException: if the public key is given and does not match the format
     """
-    if public_key is None or public_key == '':
-        return public_key
+    if public_key is None:
+        return None
+    # Only an empty str means no public key; str methods, so a subclass cannot change the answer.
+    if isinstance(public_key, str) and str.__len__(public_key) == 0:
+        return ''
     checked = validate_key(regex, public_key)
     if checked is None:
         raise CheckoutArgumentException('invalid public key')

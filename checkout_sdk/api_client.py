@@ -24,8 +24,8 @@ from checkout_sdk.utils import map_to_http_metadata
 
 
 def _transport_error_message(err):
-    # str(err) can quote an Authorization value (InvalidHeader) or the request
-    # URL (urllib3). ConnectTimeout is both a Timeout and a ConnectionError;
+    # str(err) can quote the request URL (urllib3).
+    # ConnectTimeout is both a Timeout and a ConnectionError;
     # the timeout text is the more specific of the two.
     if isinstance(err, Timeout):
         return 'Request timed out'
@@ -123,9 +123,8 @@ class ApiClient:
             ResponseWrapper: the response metadata and contents.
 
         Raises:
-            CheckoutArgumentException: if a header value the SDK builds is not str or bytes, starts with
-                whitespace, or holds CR, LF or a character outside Latin-1; raised before the request,
-                and the message names no value.
+            CheckoutArgumentException: `Invalid header value`, if a header value the SDK builds is not
+                one requests and http.client accept; raised before the request.
             CheckoutApiException: if the API answers with an error status.
             CheckoutException: if the request cannot be sent or no response arrives. When the HTTP layer
                 raises a ValueError for the request, the message is `Request failed (<error class>)` and
@@ -144,7 +143,7 @@ class ApiClient:
             custom_headers = self._process_custom_headers(headers)
             request_headers.update(custom_headers)
 
-        # Checked before the log line and the request.
+        # Checked before the request is built.
         request_headers = {name: checked_header_value(value) for name, value in request_headers.items()}
 
         base_uri = self._base_uri + path

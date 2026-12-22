@@ -8,7 +8,7 @@ from requests import HTTPError, Session, ConnectionError, Timeout
 
 from checkout_sdk.authorization_type import AuthorizationType
 from checkout_sdk.environment import Environment
-from checkout_sdk._transport import send_request
+from checkout_sdk._transport import TOKEN_REQUEST_FAILED_MESSAGE, send_request
 from checkout_sdk.exception import CheckoutAuthorizationException, CheckoutArgumentException
 from checkout_sdk.oauth_access_token import OAuthAccessToken
 from checkout_sdk.platform_type import PlatformType
@@ -62,8 +62,7 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
 
         Raises:
             CheckoutArgumentException: if the client id or secret is empty or its text is outside
-                Latin-1, or if neither an environment nor an authorization URI is given. The message
-                names no value.
+                Latin-1, or if neither an environment nor an authorization URI is given.
         """
         # Converted once: the text checked is the text the token request sends.
         client_id = _client_credential_text(client_id) if client_id else client_id
@@ -138,7 +137,7 @@ class OAuthSdkCredentials(SdkCredentials, metaclass=ABCMeta):
 
         try:
             response = send_request(self.__http_client, CheckoutAuthorizationException,
-                                    'OAuth token request failed ({})',
+                                    TOKEN_REQUEST_FAILED_MESSAGE,
                                     method='POST', url=self.__authorization_uri,
                                     data=data, allow_redirects=False,
                                     auth=(self.__client_id, self.__client_secret))
