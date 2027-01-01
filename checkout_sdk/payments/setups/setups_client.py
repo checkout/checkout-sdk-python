@@ -17,7 +17,7 @@ class PaymentSetupsClient(Client):
                          configuration=configuration,
                          authorization_type=AuthorizationType.SECRET_KEY_OR_OAUTH)
 
-    def create_payment_setup(self, payment_setups_request: PaymentSetupsRequest):
+    def create_payment_setup(self, payment_setups_request: PaymentSetupsRequest, idempotency_key: str = None):
         """Create a Payment Setup (POST /payments/setups).
 
         Args:
@@ -26,6 +26,7 @@ class PaymentSetupsClient(Client):
                 customer.device.client. To offer Pay by Bank, set payment_methods.paybybank
                 (the deprecated pay_by_bank attribute is ignored by the API). Set risk.enabled
                 to control whether a risk assessment is performed (defaults to true).
+            idempotency_key: Optional value for the Cko-Idempotency-Key header.
         Returns:
             ResponseWrapper with the Payment Setup. For Cash App Pay, the customer is sent to
             payment_methods.cashapp.action.redirect_url to authorize the payment. For Pay by
@@ -34,7 +35,8 @@ class PaymentSetupsClient(Client):
         return self._api_client.post(
             self.build_path(self.__PAYMENTS_PATH, self.__SETUPS_PATH),
             self._sdk_authorization(),
-            payment_setups_request
+            payment_setups_request,
+            idempotency_key
         )
 
     def update_payment_setup(self, setup_id: str, payment_setups_request: PaymentSetupsRequest):
@@ -69,18 +71,20 @@ class PaymentSetupsClient(Client):
             self._sdk_authorization()
         )
 
-    def confirm_payment_setup(self, setup_id: str, payment_method_name: str):
+    def confirm_payment_setup(self, setup_id: str, payment_method_name: str, idempotency_key: str = None):
         """Confirm a Payment Setup (POST /payments/setups/{id}/confirm/{payment_method_name}).
 
         Args:
             setup_id: The unique identifier of the Payment Setup to confirm.
             payment_method_name: The name of the payment method to confirm the Payment Setup
                 with. For example, card, klarna, tabby or cashapp.
+            idempotency_key: Optional value for the Cko-Idempotency-Key header.
         Returns:
             ResponseWrapper with the Payment Setup.
         """
         return self._api_client.post(
             self.build_path(self.__PAYMENTS_PATH, self.__SETUPS_PATH, setup_id,
                             self.__CONFIRM_PATH, payment_method_name),
-            self._sdk_authorization()
+            self._sdk_authorization(),
+            idempotency_key=idempotency_key
         )
