@@ -72,10 +72,11 @@ class IssuingClient(Client):
         return self._api_client.get(self.build_path(self.__ISSUING, self.__CARDHOLDERS, cardholder_id, self.__CARDS),
                                     self._sdk_authorization())
 
-    def create_card(self, card_request: CardRequest):
+    def create_card(self, card_request: CardRequest, idempotency_key: str = None):
         return self._api_client.post(self.build_path(self.__ISSUING, self.__CARDS),
                                      self._sdk_authorization(),
-                                     card_request)
+                                     card_request,
+                                     idempotency_key)
 
     def get_card_details(self, card_id: str):
         return self._api_client.get(self.build_path(self.__ISSUING, self.__CARDS, card_id),
@@ -173,10 +174,11 @@ class IssuingClient(Client):
         return self._api_client.get(self.build_path(self.__ISSUING, self.__TRANSACTIONS, transaction_id),
                                     self._sdk_authorization())
 
-    def create_control(self, control_request: CardControlRequest):
+    def create_control(self, control_request: CardControlRequest, idempotency_key: str = None):
         return self._api_client.post(self.build_path(self.__ISSUING, self.__CONTROLS),
                                      self._sdk_authorization(),
-                                     control_request)
+                                     control_request,
+                                     idempotency_key)
 
     def get_card_controls(self, query: CardControlsQuery):
         return self._api_client.get(self.build_path(self.__ISSUING, self.__CONTROLS),
